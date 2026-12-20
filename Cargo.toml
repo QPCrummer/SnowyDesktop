@@ -4,6 +4,9 @@ version = "0.1.0"
 edition = "2024"
 
 [dependencies]
-egui = "0.38.0"
-egui_extras = "0.38.0"
-eframe = "0.38.0"
+egui = { version = "0.32.1" }
+egui_overlay = { git = "https://github.com/voidxela/egui_overlay", default-features = false, features = ["three_d"]}
+egui_render_three_d = { version = "0.9"}
+egui_window_glfw_passthrough = { version = "0.9"}
+image = { version = "0.25.10", features = ["png"] }
+rand = "0.10.5"

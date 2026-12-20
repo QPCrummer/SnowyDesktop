@@ -1,6 +1,6 @@
 #![windows_subsystem = "windows"] // Turn off console.
 
-use egui::{Color32, ColorImage, Context, LayerId, Mesh, Order, Pos2, TextureHandle, TextureId, TextureOptions, Vec2};
+use egui::{Color32, ColorImage, Context, LayerId, Mesh, Order, Pos2, Rect, TextureHandle, TextureId, TextureOptions, Vec2};
 use egui_overlay::egui_window_glfw_passthrough::glfw::PixelImage;
 use egui_overlay::EguiOverlay;
 use image::imageops::FilterType;
@@ -68,7 +68,13 @@ pub fn snowflake_texture_id(ctx: &Context, index: usize) -> TextureId {
 
 const TARGET_FPS: f64 = 60.0;
 const FRAME_INTERVAL: Duration = Duration::from_nanos((1_000_000_000.0 / TARGET_FPS) as u64);
-const MAX_FLAKES: usize = 80;
+const BASE_WIDTH: f64 = 2560.0;
+const BASE_HEIGHT: f64 = 1600.0;
+const BASE_AREA: f64 = BASE_WIDTH * BASE_HEIGHT;
+const BASE_MAX_FLAKES: usize = 80;
+const MIN_FLAKES: usize = 16;
+const MAX_FLAKES_CAP: usize = 240;
+static FLAKES_CAP: OnceLock<usize> = OnceLock::new();
 const SPAWN_PER_SEC: f32 = 4.0;
 const UV_CORNERS: [Pos2; 4] = [
     Pos2::new(0.0, 0.0),
@@ -102,6 +108,27 @@ pub struct Snowflake {
     speed_y: f32,  // px/s
     spin_speed: f32, // rad/s
     id: TextureId, // Cached id
+}
+
+pub fn max_flakes_for_rect(rect: Rect, pixels_per_point: f32) -> usize {
+    let ppp = f64::from(pixels_per_point.max(0.5));
+    let width_px = f64::from(rect.width().max(0.0)) * ppp;
+    let height_px = f64::from(rect.height().max(0.0)) * ppp;
+    let area = width_px * height_px;
+
+    if area <= 0.0 {
+        return MIN_FLAKES;
+    }
+
+    let scaled = (BASE_MAX_FLAKES as f64) * (area / BASE_AREA);
+    (scaled.round() as usize).clamp(MIN_FLAKES, MAX_FLAKES_CAP)
+}
+
+pub fn max_flakes_for_context(ctx: &Context) -> usize {
+    *FLAKES_CAP.get_or_init(|| {
+        let (rect, ppp) = ctx.input(|i| (i.screen_rect(), i.pixels_per_point()));
+        max_flakes_for_rect(rect, ppp)
+    })
 }
 
 #[inline]
@@ -186,7 +213,7 @@ fn generate_snowflakes(egui_context: &Context, blizzard: &mut BlizzardMaker, dt:
     blizzard.spawn_accum += SPAWN_PER_SEC * dt;
     let screen_rect = egui_context.screen_rect();
 
-    while blizzard.spawn_accum >= 1.0 && blizzard.flakes.len() < MAX_FLAKES {
+    while blizzard.spawn_accum >= 1.0 && blizzard.flakes.len() < max_flakes_for_rect(screen_rect, egui_context.pixels_per_point()) {
         blizzard.spawn_accum -= 1.0;
 
         let size = random_range(18.0..=64.0);
